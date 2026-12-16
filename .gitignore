@@ -1,2 +1,5 @@
 __pycache__/
 reports/
+.tmp/
+.venv/
+.env

@@ -1,17 +1,14 @@
 #!/usr/bin/env bash
-# Mount both iPods, copy music from the Classic to the nano in Docker, unmount.
-# Options are passed to copy_music.py, see README.md.
 set -euo pipefail
 
-SOURCE_ID=1261 # USB product id: iPod Classic
-TARGET_ID=1260 # USB product id: iPod nano 2nd gen
+SOURCE_ID=1261
+TARGET_ID=1260
 SOURCE_DIR=/mnt/classic
 TARGET_DIR=/mnt/nano
-IMAGE=ipod-sync
+IMAGE=ipod-writer
 
 die() { echo "Error: $*" >&2; exit 1; }
 
-# Print the music partition of the Apple USB device with the given product id.
 find_partition() {
     local dev props
     for dev in $(lsblk -lnpo NAME,TYPE | awk '$2 == "part" {print $1}'); do
@@ -38,7 +35,7 @@ for part in "$source_part" "$target_part"; do
 done
 [[ $(lsblk -no FSTYPE "$target_part") == vfat ]] || die "the nano is Mac-formatted (HFS+), which is not supported."
 
-docker build -q -t $IMAGE -f docker/Dockerfile . >/dev/null
+docker build -q --target writer -t $IMAGE -f docker/writer.Dockerfile . >/dev/null
 
 mounted=()
 cleanup() {
@@ -65,7 +62,7 @@ mounted+=($TARGET_DIR)
 docker run --rm --init --network none --read-only --cap-drop ALL \
     --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
     -v "$SOURCE_DIR:/source:ro" -v "$TARGET_DIR:/target:$target_mode" \
-    $IMAGE "$@"
+    $IMAGE python3 -m ipod_sync.copy_music "$@"
 
 cleanup
 echo "Both iPods are unmounted. You can unplug them."

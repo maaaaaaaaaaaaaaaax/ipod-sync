@@ -1,4 +1,3 @@
-"""Build the `_gpod` cffi binding for libgpod (bookworm has no Python 3 bindings)."""
 import subprocess
 
 from cffi import FFI
@@ -30,12 +29,11 @@ void itdb_free(Itdb_iTunesDB *itdb);
 char *itdb_filename_on_ipod(Itdb_Track *track);
 Itdb_Track *itdb_track_new(void);
 void itdb_track_add(Itdb_iTunesDB *itdb, Itdb_Track *track, int32_t pos);
-void itdb_track_remove(Itdb_Track *track);
 Itdb_Playlist *itdb_playlist_mpl(Itdb_iTunesDB *itdb);
 void itdb_playlist_add_track(Itdb_Playlist *pl, Itdb_Track *track, int32_t pos);
-void itdb_playlist_remove_track(Itdb_Playlist *pl, Itdb_Track *track);
 int itdb_cp_track_to_ipod(Itdb_Track *track, const char *filename, GError **error);
 char *g_strdup(const char *str);
+void g_error_free(GError *error);
 """)
 ffi.set_source(
     "_gpod",

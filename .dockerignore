@@ -1,3 +1,7 @@
 *
-!gpod_build.py
-!copy_music.py
+!docker/gpod_build.py
+!docker/clamd.conf
+!src/ipod_sync/*.py
+!tests/*.py
+!pyproject.toml
+!uv.lock
