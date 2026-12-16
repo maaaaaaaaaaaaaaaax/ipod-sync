@@ -1,0 +1,7 @@
+services:
+  locked:
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    user: "${IPOD_UID:?}:${IPOD_GID:?}"
+    init: true

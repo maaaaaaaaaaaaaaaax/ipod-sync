@@ -1,29 +1,43 @@
 # ipod-sync
 
-A Python program that writes music to my iPod. While running, it hosts a Telegram bot: send it audio files, titles or albums and they land well sorted on the iPod.
+Python tools for my iPods, run on a Raspberry Pi 5. There are three, each started with `just` and run in Docker:
+
+| Command | Does |
+|---|---|
+| `just bot` | Telegram bot: send it songs, they land sorted on the iPod |
+| `just sync` | copy random albums from the Classic to the nano |
+| `just scan` | check that every file on an iPod is really audio |
+
+All three find the iPods by USB ID and mount them under `/mnt/ipods/<name>`; they ask for your sudo password to do so. The Classic is always mounted read-only. When a command ends (also on Ctrl+C), the iPods are unmounted and ejected: unplug them once it says so, and plug them in again for the next command.
 
 ## Devices
 
-- **iPod nano 2nd gen**: MVP scope (easier to work with)
-- **iPod Classic 160 GB**: holds the music library; only read for now
+- **iPod nano 2nd gen**: written to by the bot and by sync.
+- **iPod Classic 160 GB**: holds the music library; only ever read.
+
+Both must be FAT32 (Windows-formatted), and the nano must be in disk mode.
 
 ## Telegram bot
 
 Once: create a bot with `@BotFather`, then `cp .env.example .env` and fill in the token and your Telegram user ID (e.g. from `@userinfobot`).
 
-Plug in the nano (disk mode), then:
+Plug in the nano, then:
 
 ```
-just run
+just bot
 ```
 
-It asks for your sudo password to mount. Send MP3 or M4A files (up to 20 MB) to the bot; each is virus-scanned and checked without network, then added to every plugged-in iPod. The bot replies per file: added, already there, or rejected and why. Ctrl+C stops it; unplug once it says so. Files are kept only in RAM and deleted after writing.
+Send MP3 or M4A files (up to 20 MB each), one or many at once.
+- **Each file:** it gets 👀 when received, then 👍 when it is on the iPod or 👎 when it is rejected.
+- **The batch:** one status message counts up while it works, then turns into a summary: songs added, albums and artists, duplicates, rejections with their reason, songs and free space on the iPod.
+- **The check:** each file is checked and rebuilt without network (see `docs/scan.md`, end).
+- **No storage:** files only live in RAM until they are written.
 
-Development: `just check` (ruff, ty), `just test`.
+Ctrl+C stops it.
 
 ## Copy music from the Classic to the nano
 
-Plug both into the Pi, then:
+Plug both in, then:
 
 ```
 just sync --refill    # first time: empty the nano, fill it with random albums
@@ -36,22 +50,27 @@ just sync             # later: keep what's there, add albums while space allows
 | `--refill` | **erase the music on the nano** and pick a new selection |
 | `--albums N` | copy at most N albums |
 
-The script asks for your sudo password to mount and unmount (possibly again after a long copy). Unplug only once it says so.
+Songs and albums come from the Classic's own database. DRM-protected files, videos and audio above 48 kHz are skipped.
 
-## How it works
-
-`sync.sh` mounts both iPods and runs `src/ipod_sync/copy_music.py` in Docker: no network, and the Classic is read-only (block device, mount and container). Songs and albums come from the Classic's own database and are written to the nano with `libgpod`. DRM-protected files, videos and audio above 48 kHz are skipped. It does not scan for malware; that is `scan.sh`.
-
-## Scan the Classic for malware
+## Scan an iPod
 
 ```
-just scan
+just scan                 # every plugged-in iPod
+just scan --ipod classic  # only one
 ```
 
-Updates the ClamAV definitions, then scans the Classic read-only in Docker without network. It also lists file types that don't belong on a music player. Reports go to `reports/` (not committed). A clean result doesn't prove the files are safe, and the iPod's firmware is not checked. Don't run it at the same time as `sync.sh`.
+It checks every file on the iPod:
+- Is it what its name says?
+- Is there data hidden in or after the audio?
+- Are there programs or archives?
+
+It lists what it finds in `reports/` (not committed). It is not a virus scanner. `docs/scan.md` says exactly what it checks and what it can't.
+
+## Development
+
+`just check` (ruff, ty), `just test` (on the host, plus the libgpod tests in their image). How it is built: `docs/architecture.md`.
 
 ## Limits
 
-- The nano must be FAT32 (Windows-formatted), not Mac-formatted.
 - Album art is not copied.
-- An interrupted copy can leave unused files on the nano; `--refill` removes them.
+- An interrupted sync can leave unused files on the nano; `just sync --refill` removes them.

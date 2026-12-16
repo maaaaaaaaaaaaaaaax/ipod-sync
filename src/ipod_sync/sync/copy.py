@@ -136,8 +136,8 @@ def run(args):
 
 def main():
     parser = argparse.ArgumentParser(description="Copy random whole albums between iPods.")
-    parser.add_argument("--source", default="/source")
-    parser.add_argument("--target", default="/target")
+    parser.add_argument("--source", default="/ipods/classic")
+    parser.add_argument("--target", default="/ipods/nano")
     parser.add_argument("--dry-run", action="store_true", help="show the selection, write nothing")
     parser.add_argument("--refill", action="store_true", help="empty the target first")
     parser.add_argument("--albums", type=int, metavar="N", help="copy at most N albums")

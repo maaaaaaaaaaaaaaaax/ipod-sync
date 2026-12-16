@@ -1,0 +1,46 @@
+name: ipod-bot
+
+services:
+  bot:
+    extends: {file: ../locked.yaml, service: locked}
+    build: {context: ../.., dockerfile: docker/images/bot.Dockerfile}
+    image: ipod-bot
+    entrypoint: [python, -m, ipod_sync.bot.chat]
+    env_file: ../../.env
+    volumes:
+      - incoming:/jobs/incoming
+      - results:/jobs/results
+
+  checker:
+    extends: {file: ../locked.yaml, service: locked}
+    build: {context: ../.., dockerfile: docker/images/media.Dockerfile}
+    image: ipod-media
+    entrypoint: [python3, -m, ipod_sync.bot.check]
+    network_mode: none
+    volumes:
+      - incoming:/jobs/incoming
+      - checked:/jobs/checked
+      - results:/jobs/results
+
+  writer:
+    extends: {file: ../locked.yaml, service: locked}
+    build: {context: ../.., dockerfile: docker/images/gpod.Dockerfile, target: gpod}
+    image: ipod-gpod
+    entrypoint: [python3, -m, ipod_sync.bot.writer]
+    network_mode: none
+    stop_grace_period: 2m
+    volumes:
+      - checked:/jobs/checked
+      - results:/jobs/results
+      - /mnt/ipods/nano:/ipods/nano
+
+x-ram: &ram
+  driver_opts:
+    type: tmpfs
+    device: tmpfs
+    o: "size=300m,uid=${IPOD_UID:?},gid=${IPOD_GID:?},mode=0700"
+
+volumes:
+  incoming: *ram
+  checked: *ram
+  results: *ram

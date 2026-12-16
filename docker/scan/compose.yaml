@@ -1,0 +1,12 @@
+name: ipod-scan
+
+services:
+  scan:
+    extends: {file: ../locked.yaml, service: locked}
+    build: {context: ../.., dockerfile: docker/images/media.Dockerfile}
+    image: ipod-media
+    network_mode: none
+    entrypoint: [python3, -m, ipod_sync.scan.scan]
+    volumes:
+      - /mnt/ipods:/ipods:ro
+      - ../../reports:/reports

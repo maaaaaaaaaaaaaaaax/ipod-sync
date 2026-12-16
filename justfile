@@ -1,5 +1,11 @@
-run:
-    uv run python -m ipod_sync.devices
+sync *args:
+    uv run python -m ipod_sync.sync {{args}}
+
+scan *args:
+    uv run python -m ipod_sync.scan {{args}}
+
+bot:
+    uv run python -m ipod_sync.bot
 
 check:
     uv run ruff check
@@ -8,11 +14,5 @@ check:
 
 test:
     uv run pytest
-    docker build -q --target test -t ipod-writer-test -f docker/writer.Dockerfile . >/dev/null
-    docker run --rm --network none --read-only --tmpfs /tmp ipod-writer-test
-
-sync *args:
-    ./sync.sh {{args}}
-
-scan:
-    ./scan.sh
+    docker build -q --target test -t ipod-gpod-test -f docker/images/gpod.Dockerfile . >/dev/null
+    docker run --rm --network none --read-only --tmpfs /tmp ipod-gpod-test

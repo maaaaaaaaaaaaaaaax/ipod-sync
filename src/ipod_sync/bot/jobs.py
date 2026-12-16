@@ -1,6 +1,5 @@
 import json
 import os
-import shutil
 from pathlib import Path
 
 ROOT = Path(os.environ.get("JOBS_DIR", "/jobs"))
@@ -30,22 +29,23 @@ def audio_of(meta_path, meta):
     return meta_path.with_suffix(meta["ext"])
 
 
-def move(meta_path, meta, folder):
-    target = folder / meta_path.name
-    try:
-        shutil.copyfile(audio_of(meta_path, meta), audio_of(target, meta))
-        save(target, meta)
-    except Exception:
-        remove(target)
-        raise
-    remove(meta_path)
-
-
 def remove(meta_path):
     for extension in EXTENSIONS:
         meta_path.with_suffix(extension).unlink(missing_ok=True)
     meta_path.unlink(missing_ok=True)
 
 
-def report(meta_path, meta, text):
-    save(RESULTS / meta_path.name, {"message_id": meta.get("message_id"), "text": text})
+def drop(meta_path, error):
+    try:
+        meta = load(meta_path)
+    except (OSError, ValueError):
+        meta = {}
+    remove(meta_path)
+    report(meta_path, meta, rejected=f"internal error ({error})")
+
+
+def report(meta_path, meta, **result):
+    save(
+        RESULTS / meta_path.name,
+        {"message_id": meta.get("message_id"), "name": meta.get("name"), **result},
+    )

@@ -2,9 +2,10 @@ import os
 import signal
 import subprocess
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
-MODELS = {"1260": "nano"}
+MODELS = {"1260": "nano", "1261": "classic"}
 ROOT = Path("/mnt/ipods")
 PROJECT = Path(__file__).resolve().parents[2]
 
@@ -44,72 +45,74 @@ def disk_of(device):
     return "/dev/" + output("lsblk", "-no", "PKNAME", device).strip()
 
 
-def compose(*command):
+def compose(capability, *command):
     environment = {**os.environ, "IPOD_UID": str(os.getuid()), "IPOD_GID": str(os.getgid())}
-    return subprocess.run(["docker", "compose", *command], cwd=PROJECT, env=environment)
+    file = PROJECT / "docker" / capability / "compose.yaml"
+    return subprocess.run(["docker", "compose", "-f", str(file), *command], env=environment)
 
 
-def update_definitions():
-    print("Updating virus definitions...")
-    subprocess.run(["docker", "build", "-q", "-t", "ipod-scan", "docker/scan"], cwd=PROJECT)
-    command = ["docker", "run", "--rm", "--read-only", "--cap-drop", "ALL"]
-    command += ["--security-opt", "no-new-privileges", "--tmpfs", "/tmp"]
-    command += ["-v", "ipod-scan-definitions:/var/lib/clamav"]
-    command += ["ipod-scan", "freshclam", "--config-file=/app/freshclam.conf"]
-    if subprocess.run(command).returncode != 0:
-        print("Warning: could not update the virus definitions, using the old ones.")
-
-
-def mount(ipods, done):
-    options = f"rw,uid={os.getuid()},gid={os.getgid()},nosuid,nodev,noexec,utf8"
-    for name, device in ipods.items():
-        target = ROOT / name
-        if not (sudo("mkdir", "-p", str(target)) and sudo("mount", "-o", options, device, target)):
-            break
-        done.append((target, device))
+def mount(name, device, mode):
+    if mode == "ro" and not sudo("blockdev", "--setro", disk_of(device), device):
+        return False
+    target = ROOT / name
+    options = f"{mode},uid={os.getuid()},gid={os.getgid()},nosuid,nodev,noexec,utf8"
+    return sudo("mkdir", "-p", str(target)) and sudo("mount", "-o", options, device, str(target))
 
 
 def unmount(done):
-    for target, device in done:
-        if sudo("umount", str(target)):
+    for name, device in done:
+        if sudo("umount", str(ROOT / name)):
             sudo("eject", disk_of(device))
-            print(f"{target.name} is unmounted, you can unplug it.")
+            print(f"The {name} is unmounted, you can unplug it.")
         else:
-            print(f"Warning: could not unmount {target}, do not unplug it yet.")
+            print(f"Warning: could not unmount the {name}, do not unplug it yet.")
 
 
-def main():
+def pick_ipods(modes, required):
     if os.geteuid() == 0:
         sys.exit("Run without sudo; it asks for your password where needed.")
-    if not (PROJECT / ".env").exists():
-        sys.exit("Missing .env: copy .env.example and fill in the bot token and your user ID.")
-    ipods = find_ipods()
+    if modes.get("classic", "ro") != "ro":
+        sys.exit("The classic is only ever read.")
+    found = find_ipods()
+    for name in required:
+        if name not in found:
+            sys.exit(f"The {name} was not found. Plug it in, in disk mode; it must be FAT32.")
+    ipods = {name: device for name, device in found.items() if name in modes}
     if not ipods:
-        sys.exit("No iPod found. Plug one in (the nano in disk mode).")
+        sys.exit("No iPod found. Plug one in, in disk mode; it must be FAT32.")
+    for name in found.keys() - ipods.keys():
+        print(f"Leaving the {name} alone.")
     busy = [device for device in ipods.values() if mounted(device)]
     if busy:
         sys.exit(f"Already mounted: {', '.join(busy)}. Unmount first.")
-    update_definitions()
-    if compose("build", "-q").returncode != 0:
+    return ipods
+
+
+def mount_all(ipods, modes, done):
+    for name, device in ipods.items():
+        if not mount(name, device, modes[name]):
+            sys.exit(f"Mounting the {name} failed.")
+        done.append((name, device))
+
+
+def stop(capability, done):
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    print("Stopping...")
+    if compose(capability, "down", "--volumes").returncode != 0:
+        sys.exit("Warning: the containers did not stop, the iPods stay mounted. Do not unplug.")
+    unmount(done)
+
+
+@contextmanager
+def session(capability, modes, required=()):
+    ipods = pick_ipods(modes, required)
+    if compose(capability, "build", "-q").returncode != 0:
         sys.exit("Building the containers failed.")
     done = []
     try:
-        mount(ipods, done)
-        if len(done) == len(ipods):
-            print(f"Writing to: {', '.join(ipods)}. Press Ctrl+C to stop.")
-            compose("up", "--abort-on-container-exit")
-        else:
-            print("Mounting failed.")
+        mount_all(ipods, modes, done)
+        yield sorted(ipods)
     except KeyboardInterrupt:
-        pass
+        sys.exit(130)
     finally:
-        signal.signal(signal.SIGINT, signal.SIG_IGN)
-        print("Stopping...")
-        if compose("down", "--volumes").returncode == 0:
-            unmount(done)
-        else:
-            print("Warning: the containers did not stop, the iPods stay mounted. Do not unplug.")
-
-
-if __name__ == "__main__":
-    main()
+        stop(capability, done)

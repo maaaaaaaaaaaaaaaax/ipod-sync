@@ -1,6 +1,7 @@
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    clamav clamav-freshclam ca-certificates \
+    python3 ffmpeg \
     && rm -rf /var/lib/apt/lists/*
-COPY freshclam.conf scan-inside.sh /app/
-USER clamav
+WORKDIR /app
+COPY src/ipod_sync ipod_sync
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/app

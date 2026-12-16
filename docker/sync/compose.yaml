@@ -1,0 +1,13 @@
+name: ipod-sync
+
+services:
+  copy:
+    extends: {file: ../locked.yaml, service: locked}
+    build: {context: ../.., dockerfile: docker/images/gpod.Dockerfile, target: gpod}
+    image: ipod-gpod
+    network_mode: none
+    stop_grace_period: 2m
+    entrypoint: [python3, -m, ipod_sync.sync.copy]
+    volumes:
+      - /mnt/ipods/classic:/ipods/classic:ro
+      - /mnt/ipods/nano:/ipods/nano
